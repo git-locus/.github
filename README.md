@@ -76,12 +76,13 @@ The `Dockerfile` is a **multi-stage** build:
 
 The image builds with Node 20 (`NODE_VERSION` in the Dockerfile). The local compose and CI use Node 26, because the client's test suite needs it.
 
-The final image runs eight programs under supervisord:
+The final image runs nine programs under supervisord:
 
 - `gunicorn`: the Django API on `127.0.0.1:8000` (loopback only, nginx talks to it that way),
 - `digest`: the daily digest and weekly discovery scheduler (see below),
 - `first-idea-dm`: the first-idea message scheduler (see below),
 - `scheduled-publish`: the scheduled ideas publisher (see below),
+- `translate`: the translation of ideas and comments (see below),
 - `node server.js`: standalone Next.js on `127.0.0.1:3000`,
 - `oauth2-proxy`: the single sign-on gate in front of `/admin/`, on `127.0.0.1:4180`,
 - `nginx`: the public reverse proxy, exposing `:8080` (HTTP to HTTPS redirect) and `:8081` (HTTPS),
@@ -104,6 +105,10 @@ The `first-idea-dm` program runs `scripts/first-idea-dm-loop.sh`, which every `F
 ### Scheduled ideas
 
 The `scheduled-publish` program runs `scripts/scheduled-publish-loop.sh`, which every `SCHEDULED_PUBLISH_INTERVAL` seconds (default `60`) runs `python manage.py publish_scheduled` as the `django` user. The command publishes the queued ideas whose time has come, through the normal publishing path, and tells their authors. A run starts only when the previous one has ended, so runs of the loop never overlap (and the command is safe to run twice at once anyway); a run that takes longer than `SCHEDULED_PUBLISH_TIMEOUT` seconds (default `300`) is cut. A failed run is logged and the loop carries on. It is **off unless `SCHEDULED_PUBLISH_ENABLED=1`** is in the container environment (`app-env-base`): without it the program only sleeps, so a deploy never starts it by itself, and ideas people queue wait until it is switched on. `sh scripts/test-scheduled-publish-loop.sh` checks the loop.
+
+### Translation of ideas and comments
+
+The `translate` program runs `python manage.py translate_pending --loop` as the `django` user: one pass every 20 seconds over the queue of ideas and comments waiting for a translation, within the daily budget of characters (the app's own settings, see the api's `docs/translation.md`). It runs only when `TRANSLATOR_KEY` is in the container environment (`app-env-base`, together with `TRANSLATOR_REGION` and, if it ever changes, `TRANSLATOR_ENDPOINT`): without it the program only sleeps, nothing is queued and ideas show as written. The key belongs to an Azure AI Translator resource in a European region, in the free tier.
 
 ### Exposed ports
 
