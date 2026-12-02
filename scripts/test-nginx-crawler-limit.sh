@@ -5,6 +5,8 @@
 # any other page, are never counted. With a container runtime the rules are run
 # through nginx itself.
 # Run: sh scripts/test-nginx-crawler-limit.sh
+# The patterns that look for nginx variables are meant to stay literal.
+# shellcheck disable=SC2016
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
