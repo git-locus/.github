@@ -125,14 +125,17 @@ The `translate` program runs `python manage.py translate_pending --loop` as the 
 On first start, the entrypoint `scripts/init-https.sh`:
 
 1. generates `nginx.conf` from the template, substituting `${DOMAIN}`,
-2. starts nginx in HTTP-only mode to answer the Let's Encrypt **ACME challenge**,
-3. runs `certbot certonly --webroot` to get the certificate,
-4. if certbot fails (for example the domain is unreachable), generates a **self-signed certificate** as a fallback,
-5. starts `supervisord` with all the programs.
+2. hands `/etc/letsencrypt`, the certbot work and log directories, the ACME webroot and nginx's own directories to the `nginx` user (this also fixes a volume that a root-run container filled earlier),
+3. starts nginx in HTTP-only mode to answer the Let's Encrypt **ACME challenge**,
+4. runs `certbot certonly --webroot` to get the certificate,
+5. if certbot fails (for example the domain is unreachable), generates a **self-signed certificate** as a fallback,
+6. starts `supervisord` with all the programs.
 
-Automatic renewal is handled by a supervisord program (`certbot-renew`) that runs `certbot renew` every 12 hours and, after a renewal, reloads nginx without downtime (`--deploy-hook 'nginx -s reload'`). The certbot output goes to the container logs (journald on the VM). Certbot renews only when less than 30 days remain before expiry.
+The script itself runs as root; steps 3 to 5 run as the `nginx` user (`su-exec`), so the private key is written by the same unprivileged user that nginx and the renewal loop run as.
 
-If renewal fails, `site-health.yml` reports it: it fails when the certificate has less than 14 days of validity. To check the renewal path without touching the certificate in use, run `certbot renew --dry-run` inside the container (it uses the Let's Encrypt staging environment).
+Automatic renewal is handled by a supervisord program (`certbot-renew`) that runs `certbot renew` every 12 hours and, after a renewal, reloads nginx without downtime (the deploy hook sends `HUP` to the nginx master, which is what `nginx -s reload` does). The certbot output goes to the container logs (journald on the VM). Certbot renews only when less than 30 days remain before expiry.
+
+If renewal fails, `site-health.yml` reports it: it fails when the certificate has less than 14 days of validity. To check the renewal path without touching the certificate in use, run `su-exec nginx certbot renew --dry-run` inside the container (as the `nginx` user, which owns the certificate; it uses the Let's Encrypt staging environment).
 
 **Required variables:**
 
@@ -193,6 +196,9 @@ To check changes to the production image (Dockerfile, supervisord, `nginx.fullst
 ```bash
 podman build -t locus-fullstack .github
 podman run --rm -p 8080:8080 -p 8081:8081 --env-file .github/.env locus-fullstack
+
+# Users, redirect, ACME path, SSO gate, reload hook, logs (about 30 s, no network needed)
+sh .github/scripts/test-nginx-non-root.sh locus-fullstack
 ```
 
 ---
@@ -351,7 +357,7 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 
 ### Active hardening
 
-- **Unprivileged application processes**: the API (gunicorn) runs as `django`, Next.js as `nextjs` and oauth2-proxy as `oauth2proxy`, each started by supervisord with its own `user=` (see `Dockerfile` and `supervisord.conf`). nginx's master process and certbot still run as root, which is tracked in two open issues about running them without root.
+- **Unprivileged processes**: the API (gunicorn) runs as `django`, Next.js as `nextjs`, oauth2-proxy as `oauth2proxy` and both nginx (master and workers) and the certbot renewal loop as `nginx`, each started by supervisord with its own `user=` (see `Dockerfile` and `supervisord.conf`). The listening ports (8080 and 8081) need no privilege. Only supervisord and `init-https.sh` stay root, to start each program as its user and to hand the certificate and nginx directories to `nginx`. `scripts/test-nginx-non-root.sh` runs a built image without network and checks the processes' users, the redirect, the ACME path, the SSO gate, the reload and the logs. It needs a container engine, so the `Scripts` workflow does not run it. nginx cannot reopen `/dev/stdout` unless it owns the pipe supervisord gave it, which is why its program starts through a wrapper that hands the pipes over before dropping privileges.
 - **Next.js and gunicorn on loopback**: `node server.js` binds to `HOSTNAME=127.0.0.1` and gunicorn (`api/entrypoint.sh`) to `127.0.0.1:8000`, neither to `0.0.0.0`, since nginx talks to both over loopback anyway. So even if a future `docker run` published port 3000 or 8000 by mistake, the process would still refuse outside connections instead of relying only on that port not being published today.
 - **`/admin` behind GitHub-organization SSO**: `nginx.fullstack.conf` asks oauth2-proxy (a separate process on `127.0.0.1:4180`, GitHub provider only, members of the `git-locus` organization) through `auth_request` before forwarding any request to `/admin/`. Without a valid session the user is redirected straight to the GitHub login (`--skip-provider-button`) and Django is never reached. Django's own staff login stays on top as an independent second layer, so a compromised oauth2-proxy session alone is not enough. The same gate covers `/staff/` (self-service TOTP enrollment). Each gated prefix also has an exact-match location for its bare form (`/admin`, `/staff`) that redirects to the slashed path with the scheme and host spelled out: without it nginx completes the redirect with the container's own listen port (8081), which is not reachable from outside. `scripts/test-nginx-bare-redirects.sh` checks that every gated prefix has one (it runs in the `Scripts` workflow). Configuration: `OAUTH2_PROXY_CLIENT_ID`, `_CLIENT_SECRET` and `_COOKIE_SECRET` in the `app-env-base` secret of Key Vault (see above), and an OAuth App created on GitHub under the organization's Settings, Developer settings, OAuth Apps, with callback `https://<domain>/oauth2/callback`.
 - **TLS**: TLSv1.2 and 1.3 only, Mozilla Intermediate ciphers, OCSP stapling, `ssl_session_tickets off`.
