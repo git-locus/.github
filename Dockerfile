@@ -75,16 +75,23 @@ RUN apk add --no-cache \
         curl \
         openssl \
         gettext \
+        su-exec \
     && pip install --no-cache-dir certbot \
     && rm -rf /var/cache/apk/*
 
-# --- Unprivileged users for Next.js, Django and oauth2-proxy ---
-# nginx, supervisord and certbot keep running as root (needed to bind
-# privileged ports, write /etc/letsencrypt, and so on). Only the application
-# processes drop privileges.
+# --- Unprivileged users for Next.js, Django, oauth2-proxy, nginx and certbot ---
+# Only supervisord and init-https.sh run as root (to start each program as its
+# own user and to hand over the state below). nginx and certbot share the
+# `nginx` user that the nginx package creates: the listening ports (8080 and
+# 8081) need no privilege, and certbot writes the certificate nginx reads.
 RUN addgroup -S nodejs && adduser -S -G nodejs nextjs \
     && addgroup -S django && adduser -S -G django django \
-    && addgroup -S oauth2proxy && adduser -S -G oauth2proxy oauth2proxy
+    && addgroup -S oauth2proxy && adduser -S -G oauth2proxy oauth2proxy \
+    && mkdir -p /etc/letsencrypt /var/lib/letsencrypt /var/log/letsencrypt \
+        /var/www/certbot /var/lib/nginx /var/log/nginx /run/nginx \
+    && chown -R nginx:nginx /etc/letsencrypt /var/lib/letsencrypt \
+        /var/log/letsencrypt /var/www/certbot /var/lib/nginx /var/log/nginx \
+        /run/nginx
 
 # ---- oauth2-proxy: gate on /admin (see nginx.fullstack.conf) ----
 # Official binary downloaded and verified against the published checksum, not
@@ -142,7 +149,7 @@ RUN chmod +x /usr/local/bin/init-https.sh /usr/local/bin/send-digest-loop.sh /us
 
 # ---- Static files (shared between Django and nginx) ----
 # Owned by the django user: collectstatic runs as django and must write here.
-# nginx reads as root (internal privilege drop through worker_processes).
+# nginx only reads it (the files are world-readable).
 RUN mkdir -p /static && chown -R django:django /static
 
 EXPOSE 8080 8081
