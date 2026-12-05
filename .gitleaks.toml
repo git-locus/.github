@@ -42,3 +42,15 @@ paths = [
 regexes = [
   '''[0-9a-f]{64}''',
 ]
+
+# Dummy cookie secret that scripts/test-nginx-non-root.sh hands to a throwaway
+# container without network. Not a secret.
+[[allowlists]]
+description = "Dummy oauth2-proxy cookie secret of the non-root nginx test"
+condition = "AND"
+paths = [
+  '''scripts/test-nginx-non-root\.sh''',
+]
+regexes = [
+  '''0123456789abcdef0123456789abcdef''',
+]
