@@ -35,7 +35,7 @@ If you want to contribute, start from [CONTRIBUTING.md](CONTRIBUTING.md).
 │   ├── test-first-idea-dm-loop.sh  # Tests of that scheduler, run by the Scripts workflow
 │   ├── scheduled-publish-loop.sh # Scheduled ideas publisher (supervisord program `scheduled-publish`)
 │   ├── activity-loop.sh    # Nightly work on the activity records (supervisord program `activity`)
-│   ├── test-activity-loop.sh  # Tests of that scheduler
+│   ├── test-activity-loop.sh  # Tests of that scheduler, run by the Scripts workflow
 │   ├── test-scheduled-publish-loop.sh  # Tests of that publisher, run by the Scripts workflow
 │   ├── test-nginx-embedder-policy.sh   # Checks the landing exemption from the embedder policy (also at /it), through nginx itself when a container runtime is there
 │   ├── test-nginx-bare-redirects.sh    # Checks that every gated path answers its bare form with an absolute redirect
@@ -381,7 +381,7 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `security.yml` | PR to `main`, weekly cron, `workflow_dispatch` | hadolint, trivy-config (CRITICAL, HIGH, MEDIUM), shellcheck, actionlint, zizmor, gitleaks (full history with an allowlist) |
-| `scripts.yml` | PR touching `scripts/**`, `workflow_dispatch` | shellcheck and the tests of the digest, first-idea and scheduled ideas schedulers (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`); the activity loop test (`scripts/test-activity-loop.sh`) is run by hand under `sh` and `bash`, plus the two nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`) |
+| `scripts.yml` | PR touching `scripts/**`, the nginx files it checks, `workflow_dispatch` | shellcheck and the tests of the digest, first-idea, scheduled ideas and activity schedulers (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`, `scripts/test-activity-loop.sh`), plus the nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`, `scripts/test-nginx-crawler-limit.sh`, `scripts/test-nginx-permissions-policy.sh`) |
 | `dast-zap.yml` | weekly cron (Monday), `workflow_dispatch` | Runs a ZAP baseline scan against production (`https://$DOMAIN`). If production does not answer, it starts the ephemeral docker compose stack of `api` and `client` (branch `dev`) and scans `http://localhost:8080` instead, and the run is flagged with an error. The JSON, HTML and Markdown reports are uploaded as the `zap_scan` artifact. The scan never fails the run on findings |
 | `site-health.yml` | hourly cron (minute 7), `workflow_dispatch` | Checks that `https://$DOMAIN/` answers 200 and that the TLS certificate has at least 14 days of validity. If it fails, GitHub notifies about the failed workflow. It takes a few seconds and the repository is public, so it uses no paid minutes. It replaces a paid Azure availability test. |
 
