@@ -34,6 +34,8 @@ If you want to contribute, start from [CONTRIBUTING.md](CONTRIBUTING.md).
 │   ├── first-idea-dm-loop.sh # First-idea message scheduler (supervisord program `first-idea-dm`)
 │   ├── test-first-idea-dm-loop.sh  # Tests of that scheduler, run by the Scripts workflow
 │   ├── scheduled-publish-loop.sh # Scheduled ideas publisher (supervisord program `scheduled-publish`)
+│   ├── activity-loop.sh    # Nightly work on the activity records (supervisord program `activity`)
+│   ├── test-activity-loop.sh  # Tests of that scheduler
 │   ├── test-scheduled-publish-loop.sh  # Tests of that publisher, run by the Scripts workflow
 │   ├── test-nginx-embedder-policy.sh   # Checks the landing exemption from the embedder policy (also at /it), through nginx itself when a container runtime is there
 │   ├── test-nginx-bare-redirects.sh    # Checks that every gated path answers its bare form with an absolute redirect
@@ -77,12 +79,13 @@ The `Dockerfile` is a **multi-stage** build:
 
 The image builds with Node 20 (`NODE_VERSION` in the Dockerfile). The local compose and CI use Node 26, because the client's test suite needs it.
 
-The final image runs nine programs under supervisord:
+The final image runs ten programs under supervisord:
 
 - `gunicorn`: the Django API on `127.0.0.1:8000` (loopback only, nginx talks to it that way),
 - `digest`: the daily digest and weekly discovery scheduler (see below),
 - `first-idea-dm`: the first-idea message scheduler (see below),
 - `scheduled-publish`: the scheduled ideas publisher (see below),
+- `activity`: the nightly work on the sign-in and activity records (see below),
 - `translate`: the translation of ideas and comments (see below),
 - `node server.js`: standalone Next.js on `127.0.0.1:3000`,
 - `oauth2-proxy`: the single sign-on gate in front of `/admin/`, on `127.0.0.1:4180`,
@@ -106,6 +109,10 @@ The `first-idea-dm` program runs `scripts/first-idea-dm-loop.sh`, which every `F
 ### Scheduled ideas
 
 The `scheduled-publish` program runs `scripts/scheduled-publish-loop.sh`, which every `SCHEDULED_PUBLISH_INTERVAL` seconds (default `60`) runs `python manage.py publish_scheduled` as the `django` user. The command publishes the queued ideas whose time has come, through the normal publishing path, and tells their authors. A run starts only when the previous one has ended, so runs of the loop never overlap (and the command is safe to run twice at once anyway); a run that takes longer than `SCHEDULED_PUBLISH_TIMEOUT` seconds (default `300`) is cut. A failed run is logged and the loop carries on. It is **off unless `SCHEDULED_PUBLISH_ENABLED=1`** is in the container environment (`app-env-base`): without it the program only sleeps, so a deploy never starts it by itself, and ideas people queue wait until it is switched on. `sh scripts/test-scheduled-publish-loop.sh` checks the loop.
+
+### Sign-in and activity records
+
+The `activity` program runs `scripts/activity-loop.sh`, which once a day at `ACTIVITY_RUN_AT_UTC` (default `03:10`) runs `python manage.py nightly_activity` as the `django` user (override the command with `ACTIVITY_COMMAND`). The command writes the totals of the missing days and weeks, which hold no account, merges the small groups of the periods older than 90 days, and then deletes the sign-in and activity records older than 90 days and the reads by the team older than 12 months, as the Data Retention Policy promises. Because the deletion is a promise, the loop is **always on** and has no switch. The command is safe to run twice and catches up on days it missed, so a container that restarts across the run time only delays the work by a day. A failed run is logged and the loop carries on. `sh scripts/test-activity-loop.sh` checks the loop.
 
 ### Translation of ideas and comments
 
@@ -374,7 +381,7 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `security.yml` | PR to `main`, weekly cron, `workflow_dispatch` | hadolint, trivy-config (CRITICAL, HIGH, MEDIUM), shellcheck, actionlint, zizmor, gitleaks (full history with an allowlist) |
-| `scripts.yml` | PR touching `scripts/**`, `workflow_dispatch` | shellcheck and the tests of the digest, first-idea and scheduled ideas schedulers (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`) under `sh` and `bash`, plus the two nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`) |
+| `scripts.yml` | PR touching `scripts/**`, `workflow_dispatch` | shellcheck and the tests of the digest, first-idea and scheduled ideas schedulers (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`); the activity loop test (`scripts/test-activity-loop.sh`) is run by hand under `sh` and `bash`, plus the two nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`) |
 | `dast-zap.yml` | weekly cron (Monday), `workflow_dispatch` | Runs a ZAP baseline scan against production (`https://$DOMAIN`). If production does not answer, it starts the ephemeral docker compose stack of `api` and `client` (branch `dev`) and scans `http://localhost:8080` instead, and the run is flagged with an error. The JSON, HTML and Markdown reports are uploaded as the `zap_scan` artifact. The scan never fails the run on findings |
 | `site-health.yml` | hourly cron (minute 7), `workflow_dispatch` | Checks that `https://$DOMAIN/` answers 200 and that the TLS certificate has at least 14 days of validity. If it fails, GitHub notifies about the failed workflow. It takes a few seconds and the repository is public, so it uses no paid minutes. It replaces a paid Azure availability test. |
 
