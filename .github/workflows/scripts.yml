@@ -7,6 +7,8 @@ on:
     paths:
       - "scripts/**"
       - "nginx/nginx.fullstack.conf"
+      - "nginx/nginx.conf"
+      - "nginx/security-headers.conf"
       - ".github/workflows/scripts.yml"
   workflow_dispatch:
 
@@ -26,17 +28,19 @@ jobs:
         with:
           persist-credentials: false
       - name: ShellCheck
-        run: shellcheck -x --source-path=SCRIPTDIR scripts/send-digest-loop.sh scripts/test-send-digest-loop.sh scripts/first-idea-dm-loop.sh scripts/test-first-idea-dm-loop.sh scripts/scheduled-publish-loop.sh scripts/test-scheduled-publish-loop.sh
+        run: shellcheck -x --source-path=SCRIPTDIR scripts/send-digest-loop.sh scripts/test-send-digest-loop.sh scripts/first-idea-dm-loop.sh scripts/test-first-idea-dm-loop.sh scripts/scheduled-publish-loop.sh scripts/test-scheduled-publish-loop.sh scripts/activity-loop.sh scripts/test-activity-loop.sh
       - name: Tests (sh)
         run: |
           sh scripts/test-send-digest-loop.sh
           sh scripts/test-first-idea-dm-loop.sh
           sh scripts/test-scheduled-publish-loop.sh
+          sh scripts/test-activity-loop.sh
       - name: Tests (bash)
         run: |
           bash scripts/test-send-digest-loop.sh
           bash scripts/test-first-idea-dm-loop.sh
           bash scripts/test-scheduled-publish-loop.sh
+          bash scripts/test-activity-loop.sh
 
   nginx-blob-whitelist:
     name: nginx blob URL whitelist 🧱
@@ -79,3 +83,17 @@ jobs:
         run: sh scripts/test-nginx-crawler-limit.sh
       - name: Tests (bash)
         run: bash scripts/test-nginx-crawler-limit.sh
+
+  nginx-permissions-policy:
+    name: nginx permissions policy 🔐
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ShellCheck
+        run: shellcheck -x scripts/test-nginx-permissions-policy.sh
+      - name: Tests (sh)
+        run: sh scripts/test-nginx-permissions-policy.sh
+      - name: Tests (bash)
+        run: bash scripts/test-nginx-permissions-policy.sh
