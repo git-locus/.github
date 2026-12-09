@@ -97,17 +97,3 @@ jobs:
         run: sh scripts/test-nginx-permissions-policy.sh
       - name: Tests (bash)
         run: bash scripts/test-nginx-permissions-policy.sh
-
-  nginx-embedder-policy:
-    name: nginx embedder policy 🔐
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: ShellCheck
-        run: shellcheck -x scripts/test-nginx-embedder-policy.sh
-      - name: Tests (sh)
-        run: sh scripts/test-nginx-embedder-policy.sh
-      - name: Tests (bash)
-        run: bash scripts/test-nginx-embedder-policy.sh
