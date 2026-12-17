@@ -48,6 +48,7 @@ if [ -n "$runtime" ]; then
     cat > "$conf" <<CONF
 events {}
 http {
+    access_log off;
     server { listen 8098; client_max_body_size 0; return 204; }
     server {
         listen 8099;
