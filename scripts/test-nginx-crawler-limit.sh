@@ -79,18 +79,24 @@ CONF
     got=$(refused "$bot" '/home/category/5?subcategories=')
     [ "$got" = "0" ] && ok=ok || ok=no
     check "a crawler with an empty filter is never refused (refused ${got:-nothing})" "$ok"
-    got=$(refused "$person" '/home/category/5?subcategories=1.2')
+    got=$(refused "$person" '/home/category/5?subcategories=1')
     [ "$got" = "0" ] && ok=ok || ok=no
-    check "a person on a narrowed category is never refused (refused ${got:-nothing})" "$ok"
+    check "a person on a category narrowed by one subcategory is never refused (refused ${got:-nothing})" "$ok"
     got=$(refused "$person" '/home/category/5?subcategories=1.2.3.4.5')
     [ "${got:-0}" -gt 0 ] && ok=ok || ok=no
     check "a whole-document request for a filter of five subcategories is refused after its burst (refused ${got:-nothing} of 12)" "$ok"
     got=$(refused "$person" '/home/category/5?subcategories=1.2.3.4.5' 'RSC: 1')
     [ "$got" = "0" ] && ok=ok || ok=no
     check "the app moving to a filter of five subcategories is never refused (refused ${got:-nothing})" "$ok"
-    got=$(refused "$person" '/home/category/5?subcategories=1.2.3')
+    got=$(refused "$person" '/home/category/5?subcategories=1.2')
+    [ "${got:-0}" -gt 0 ] && ok=ok || ok=no
+    check "a whole-document request for a filter of two subcategories is refused after its burst (refused ${got:-nothing} of 12)" "$ok"
+    got=$(refused "$person" '/home/category/5?subcategories=1.2' 'RSC: 1')
     [ "$got" = "0" ] && ok=ok || ok=no
-    check "a filter of three subcategories is never refused (refused ${got:-nothing})" "$ok"
+    check "the app moving to a filter of two subcategories is never refused (refused ${got:-nothing})" "$ok"
+    got=$(refused "$person" '/home/category/5?subcategories=1')
+    [ "$got" = "0" ] && ok=ok || ok=no
+    check "a filter of one subcategory is never refused (refused ${got:-nothing})" "$ok"
     got=$(refused "$person" '/home/category/5')
     [ "$got" = "0" ] && ok=ok || ok=no
     check "a category without a filter is never refused (refused ${got:-nothing})" "$ok"
