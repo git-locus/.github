@@ -1,15 +1,17 @@
 name: Site health 🩺
 
-# Every hour (at minute 7) checks that the production site answers and that the
-# TLS certificate is not close to expiry. If something is wrong the job fails
-# and GitHub sends the failed workflow notification.
+# Every ten minutes checks that the production site answers and that the TLS
+# certificate is not close to expiry. If something is wrong the job fails and
+# GitHub sends the failed workflow notification. GitHub starts scheduled runs
+# late and skips some when its queue is busy, so the gap between two runs can
+# be hours: the interval is the shortest wait, not a promise.
 #
 # Uses the DOMAIN variable (Repository -> Settings -> Variables -> Actions).
 # The home page (/) answers 200 directly, without redirects.
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7,17,27,37,47,57 * * * *"
   workflow_dispatch:
 
 permissions: {}
