@@ -310,7 +310,7 @@ Web push stays off while `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are unset: n
 |---|---|
 | `VAPID_PUBLIC_KEY` | Public key, base64url text of the 65-byte point. The API gives it to browsers. |
 | `VAPID_PRIVATE_KEY` | Private key, base64url text of the raw 32-byte key. A secret. |
-| `VAPID_SUBJECT` | Contact the push services may use, `mailto:` or https. Defaults to `mailto:noreply@locus.now`. |
+| `VAPID_SUBJECT` | Contact the push services may use, `mailto:` or https. Defaults to `mailto:ops@locus.now`. |
 
 To generate a pair, run this once in the `api` container (it prints both values; copy them straight into the secret and close the terminal):
 
