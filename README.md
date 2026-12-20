@@ -142,7 +142,7 @@ The script itself runs as root; steps 3 to 5 run as the `nginx` user (`su-exec`)
 
 Automatic renewal is handled by a supervisord program (`certbot-renew`) that runs `certbot renew` every 12 hours and, after a renewal, reloads nginx without downtime (the deploy hook sends `HUP` to the nginx master, which is what `nginx -s reload` does). The certbot output goes to the container logs (journald on the VM). Certbot renews only when less than 30 days remain before expiry.
 
-If renewal fails, `site-health.yml` reports it: it fails when the certificate has less than 14 days of validity. To check the renewal path without touching the certificate in use, run `su-exec nginx certbot renew --dry-run` inside the container (as the `nginx` user, which owns the certificate; it uses the Let's Encrypt staging environment).
+To check the renewal path without touching the certificate in use, run `su-exec nginx certbot renew --dry-run` inside the container (as the `nginx` user, which owns the certificate; it uses the Let's Encrypt staging environment).
 
 **Required variables:**
 
@@ -336,7 +336,7 @@ Keep the same pair for good: changing it makes every existing browser subscripti
 
 On every deploy, `docker2azure4student` prepares the VM (2 GiB of swap with `vm.swappiness=10`, persistent journald capped at 300 MB) and starts the container with the `journald` log driver, so the nginx, Next.js and Django logs survive the `docker rm` of the next deploy. Gunicorn recycles its workers (`--max-requests` with jitter, see `api/entrypoint.sh`). An Azure Monitor alert e-mails the subscription Owners when the VM's available memory falls below a threshold. Details are in the Observability section of the `docker2azure4student` README.
 
-The site and the certificate are checked by the `site-health.yml` workflow, scheduled every ten minutes. GitHub's schedule is best effort: runs arrive late or are skipped, and the gap between two runs can be hours, so the check is there to catch a certificate that is about to expire, not to guarantee a detection time for an outage.
+The site and the certificate are checked by the `site-health.yml` workflow, scheduled every ten minutes. GitHub's schedule is best effort: runs arrive late or are skipped, and the gap between two runs can be hours, so the check gives no guaranteed detection time for an outage.
 
 Where to look first when something is slow:
 
@@ -384,6 +384,6 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 | `security.yml` | PR to `main`, weekly cron, `workflow_dispatch` | hadolint, trivy-config (CRITICAL, HIGH, MEDIUM), shellcheck, actionlint, zizmor, gitleaks (full history with an allowlist) |
 | `scripts.yml` | PR touching `scripts/**`, the nginx files it checks, `workflow_dispatch` | shellcheck and the tests of the real client address (`scripts/test-nginx-real-ip.sh`), of the digest, first-idea, scheduled ideas and activity schedulers (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`, `scripts/test-activity-loop.sh`), plus the nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`, `scripts/test-nginx-crawler-limit.sh`, `scripts/test-nginx-permissions-policy.sh`, `scripts/test-nginx-embedder-policy.sh`) |
 | `dast-zap.yml` | weekly cron (Monday), `workflow_dispatch` | Runs a ZAP baseline scan against production (`https://$DOMAIN`). If production does not answer, it starts the ephemeral docker compose stack of `api` and `client` (branch `dev`) and scans `http://localhost:8080` instead, and the run is flagged with an error. The JSON, HTML and Markdown reports are uploaded as the `zap_scan` artifact. The scan never fails the run on findings |
-| `site-health.yml` | cron every ten minutes (minutes 7, 17, 27, 37, 47, 57), `workflow_dispatch` | Checks that `https://$DOMAIN/` answers 200 and that the TLS certificate has at least 14 days of validity. If it fails, GitHub notifies about the failed workflow. It takes a few seconds and the repository is public, so it uses no paid minutes. It replaces a paid Azure availability test. |
+| `site-health.yml` | cron every ten minutes (minutes 7, 17, 27, 37, 47, 57), `workflow_dispatch` | Checks that `https://$DOMAIN/` answers 200 and that the TLS certificate it presents has at least 14 days of validity (behind Cloudflare, that is Cloudflare's certificate for visitors, not the one on the VM). If it fails, GitHub notifies about the failed workflow. It takes a few seconds and the repository is public, so it uses no paid minutes. It replaces a paid Azure availability test. |
 
 The `api` and `client` repositories have similar `security.yml` workflows (bandit, semgrep, pip-audit or npm audit, CodeQL, trivy-fs, gitleaks). Every action used is pinned to a full commit SHA.
