@@ -5,7 +5,8 @@
 # runs `manage.py nightly_activity`: write the totals of the days and weeks
 # that are missing, merge the small groups of the periods older than 90 days,
 # then delete the records older than 90 days and the reads by the team older
-# than 12 months. The deletion is what keeps the promise of the Data Retention
+# than 12 months, and copy the figures of the external services (Cloudflare,
+# Google, Bing, Azure). The deletion is what keeps the promise of the Data Retention
 # Policy, so this loop is always on and has no switch. The command is safe to
 # run twice and catches up on days it missed, so a container that restarts
 # across the run time only delays the work by a day.
