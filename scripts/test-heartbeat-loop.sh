@@ -51,7 +51,9 @@ openssl() {
 
 # shellcheck source=heartbeat-loop.sh
 HEARTBEAT_LOOP_SOURCED=1 DOMAIN=locus.now . "$HERE/heartbeat-loop.sh"
+# shellcheck disable=SC2034  # read by the functions under test
 DOMAIN=locus.now
+# shellcheck disable=SC2034
 HEARTBEAT_URL="https://hc.example/ping/secret-id"
 # The script under test sets -e; the checks below need to see failures.
 set +e
