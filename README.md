@@ -36,6 +36,8 @@ If you want to contribute, start from [CONTRIBUTING.md](CONTRIBUTING.md).
 │   ├── scheduled-publish-loop.sh # Scheduled ideas publisher (supervisord program `scheduled-publish`)
 │   ├── activity-loop.sh    # Nightly work on the activity records (supervisord program `activity`)
 │   ├── test-activity-loop.sh  # Tests of that scheduler, run by the Scripts workflow
+│   ├── heartbeat-loop.sh   # Self-check and ping of an external monitor (supervisord program `heartbeat`)
+│   ├── test-heartbeat-loop.sh  # Tests of that loop, run by the Scripts workflow
 │   ├── test-scheduled-publish-loop.sh  # Tests of that publisher, run by the Scripts workflow
 │   ├── test-nginx-embedder-policy.sh   # Checks the landing exemption from the embedder policy (also at /it), through nginx itself when a container runtime is there
 │   ├── test-nginx-bare-redirects.sh    # Checks that every gated path answers its bare form with an absolute redirect
@@ -79,7 +81,7 @@ The `Dockerfile` is a **multi-stage** build:
 
 The image builds with Node 20 (`NODE_VERSION` in the Dockerfile). The local compose and CI use Node 26, because the client's test suite needs it.
 
-The final image runs ten programs under supervisord:
+The final image runs eleven programs under supervisord:
 
 - `gunicorn`: the Django API on `127.0.0.1:8000` (loopback only, nginx talks to it that way),
 - `digest`: the daily digest and weekly discovery scheduler (see below),
@@ -90,7 +92,8 @@ The final image runs ten programs under supervisord:
 - `node server.js`: standalone Next.js on `127.0.0.1:3000`,
 - `oauth2-proxy`: the single sign-on gate in front of `/admin/`, on `127.0.0.1:4180`,
 - `nginx`: the public reverse proxy, exposing `:8080` (HTTP to HTTPS redirect) and `:8081` (HTTPS),
-- `certbot-renew`: a loop that renews the TLS certificate.
+- `certbot-renew`: a loop that renews the TLS certificate,
+- `heartbeat`: the self-check that pings an external monitor (see below).
 
 ### Daily digest and weekly discovery
 
@@ -117,6 +120,14 @@ The `activity` program runs `scripts/activity-loop.sh`, which once a day at `ACT
 ### Translation of ideas and comments
 
 The `translate` program runs `python manage.py translate_pending --loop` as the `django` user: one pass every 20 seconds over the queue of ideas and comments waiting for a translation, within the daily budget of characters (the app's own settings, see the api's `docs/translation.md`). It runs only when `TRANSLATOR_KEY` is in the container environment (`app-env-base`, together with `TRANSLATOR_REGION` and, if it ever changes, `TRANSLATOR_ENDPOINT`): without it the program only sleeps, nothing is queued and ideas show as written. The key belongs to an Azure AI Translator resource in a European region, in the free tier.
+
+### Heartbeat to an external monitor
+
+The `heartbeat` program runs `scripts/heartbeat-loop.sh` as the `nginx` user. Every `HEARTBEAT_INTERVAL` seconds (default `300`) it checks, from inside the container, that the API answers on `127.0.0.1:8000/healthz/`, that nginx answers 200 for `/` and `/api/categories/` over HTTPS (the public name is resolved to the loopback listener, so the certificate is verified as a browser would) and that the certificate nginx serves is valid for at least `HEARTBEAT_MIN_CERT_DAYS` more days (default `14`). When every check passes it calls `HEARTBEAT_URL`. After `HEARTBEAT_FAILURES_BEFORE_ALERT` failing rounds in a row (default `2`, so a restart during a deploy does not alert) it calls the same URL plus `/fail`, with the reasons as the body. The first round waits `HEARTBEAT_START_DELAY` seconds (default `90`).
+
+`HEARTBEAT_URL` is the ping URL of a heartbeat monitor in the style of Healthchecks.io: the monitor alerts when the pings stop (the VM or the container is down) and when a `/fail` arrives. The URL is a credential: it is never logged, and it goes only into the `app-env-base` secret of the Key Vault (see below), never into a file. Without it the program only sleeps. The checks use the loopback address, so they do not pass through a CDN and do not depend on how it treats automated clients; a problem that exists only between the visitor and the CDN is not seen by them.
+
+To try the loop without a monitor, run `sh scripts/test-heartbeat-loop.sh`.
 
 ### Exposed ports
 
@@ -382,7 +393,7 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `security.yml` | PR to `main`, weekly cron, `workflow_dispatch` | hadolint, trivy-config (CRITICAL, HIGH, MEDIUM), shellcheck, actionlint, zizmor, gitleaks (full history with an allowlist) |
-| `scripts.yml` | PR touching `scripts/**`, the nginx files it checks, `workflow_dispatch` | shellcheck and the tests of the real client address (`scripts/test-nginx-real-ip.sh`), of the digest, first-idea, scheduled ideas and activity schedulers (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`, `scripts/test-activity-loop.sh`), plus the nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`, `scripts/test-nginx-crawler-limit.sh`, `scripts/test-nginx-permissions-policy.sh`, `scripts/test-nginx-embedder-policy.sh`) |
+| `scripts.yml` | PR touching `scripts/**`, the nginx files it checks, `workflow_dispatch` | shellcheck and the tests of the real client address (`scripts/test-nginx-real-ip.sh`), of the digest, first-idea, scheduled ideas and activity schedulers and of the heartbeat (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`, `scripts/test-activity-loop.sh`, `scripts/test-heartbeat-loop.sh`), plus the nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`, `scripts/test-nginx-crawler-limit.sh`, `scripts/test-nginx-permissions-policy.sh`, `scripts/test-nginx-embedder-policy.sh`) |
 | `dast-zap.yml` | weekly cron (Monday), `workflow_dispatch` | Runs a ZAP baseline scan against production (`https://$DOMAIN`). If production does not answer, it starts the ephemeral docker compose stack of `api` and `client` (branch `dev`) and scans `http://localhost:8080` instead, and the run is flagged with an error. The JSON, HTML and Markdown reports are uploaded as the `zap_scan` artifact. The scan never fails the run on findings |
 | `site-health.yml` | cron every ten minutes (minutes 7, 17, 27, 37, 47, 57), `workflow_dispatch` | Checks that `https://$DOMAIN/` answers 200 and that the TLS certificate it presents has at least 14 days of validity (behind Cloudflare, that is Cloudflare's certificate for visitors, not the one on the VM). If it fails, GitHub notifies about the failed workflow. It takes a few seconds and the repository is public, so it uses no paid minutes. It replaces a paid Azure availability test. |
 
