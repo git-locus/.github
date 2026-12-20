@@ -63,7 +63,7 @@ If you want to contribute, start from [CONTRIBUTING.md](CONTRIBUTING.md).
         ├── scripts.yml     # Tests and lints the shell scripts of the image
         ├── dast-zap.yml    # Weekly DAST scan (ZAP) of production, with the compose stack as fallback
         ├── scorecard.yml   # OpenSSF Scorecard of the repository (runs once it is public)
-        └── site-health.yml # Periodic check of the site and its certificate in production
+        └── site-health.yml # Manual check of the site and its certificate in production
 ```
 
 ---
@@ -347,7 +347,7 @@ Keep the same pair for good: changing it makes every existing browser subscripti
 
 On every deploy, `docker2azure4student` prepares the VM (2 GiB of swap with `vm.swappiness=10`, persistent journald capped at 300 MB) and starts the container with the `journald` log driver, so the nginx, Next.js and Django logs survive the `docker rm` of the next deploy. Gunicorn recycles its workers (`--max-requests` with jitter, see `api/entrypoint.sh`). An Azure Monitor alert e-mails the subscription Owners when the VM's available memory falls below a threshold. Details are in the Observability section of the `docker2azure4student` README.
 
-The site and the certificate are checked by the `site-health.yml` workflow, scheduled every ten minutes. GitHub's schedule is best effort: runs arrive late or are skipped, and the gap between two runs can be hours, so the check gives no guaranteed detection time for an outage.
+The site is watched by the heartbeat the container sends to an external monitor (the `heartbeat` program, see above). The `site-health.yml` workflow is a check you run by hand: it asks for the home page and reads the certificate from GitHub's network. It is not scheduled, because a bot filter in front of the site can answer requests from GitHub's runners with a 403.
 
 Where to look first when something is slow:
 
@@ -395,6 +395,6 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 | `security.yml` | PR to `main`, weekly cron, `workflow_dispatch` | hadolint, trivy-config (CRITICAL, HIGH, MEDIUM), shellcheck, actionlint, zizmor, gitleaks (full history with an allowlist) |
 | `scripts.yml` | PR touching `scripts/**`, the nginx files it checks, `workflow_dispatch` | shellcheck and the tests of the real client address (`scripts/test-nginx-real-ip.sh`), of the digest, first-idea, scheduled ideas and activity schedulers and of the heartbeat (`scripts/test-send-digest-loop.sh`, `scripts/test-first-idea-dm-loop.sh`, `scripts/test-scheduled-publish-loop.sh`, `scripts/test-activity-loop.sh`, `scripts/test-heartbeat-loop.sh`), plus the nginx checks (`scripts/test-nginx-blob-whitelist.sh`, `scripts/test-nginx-bare-redirects.sh`, `scripts/test-nginx-crawler-limit.sh`, `scripts/test-nginx-permissions-policy.sh`, `scripts/test-nginx-embedder-policy.sh`) |
 | `dast-zap.yml` | weekly cron (Monday), `workflow_dispatch` | Runs a ZAP baseline scan against production (`https://$DOMAIN`). If production does not answer, it starts the ephemeral docker compose stack of `api` and `client` (branch `dev`) and scans `http://localhost:8080` instead, and the run is flagged with an error. The JSON, HTML and Markdown reports are uploaded as the `zap_scan` artifact. The scan never fails the run on findings |
-| `site-health.yml` | cron every ten minutes (minutes 7, 17, 27, 37, 47, 57), `workflow_dispatch` | Checks that `https://$DOMAIN/` answers 200 and that the TLS certificate it presents has at least 14 days of validity (behind Cloudflare, that is Cloudflare's certificate for visitors, not the one on the VM). If it fails, GitHub notifies about the failed workflow. It takes a few seconds and the repository is public, so it uses no paid minutes. It replaces a paid Azure availability test. |
+| `site-health.yml` | `workflow_dispatch` (by hand) | Checks that `https://$DOMAIN/` answers 200 and that the TLS certificate it presents has at least 14 days of validity (behind Cloudflare, that is Cloudflare's certificate for visitors, not the one on the VM). If it fails, GitHub notifies about the failed workflow. It takes a few seconds and the repository is public, so it uses no paid minutes. |
 
 The `api` and `client` repositories have similar `security.yml` workflows (bandit, semgrep, pip-audit or npm audit, CodeQL, trivy-fs, gitleaks). Every action used is pinned to a full commit SHA.
