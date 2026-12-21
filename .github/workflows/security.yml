@@ -37,7 +37,7 @@ jobs:
           format: sarif
           output-file: hadolint.sarif
           failure-threshold: warning
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         if: always() && !github.event.repository.private  # GHAS Code Scanning needs a public repository or GHAS enabled
         with:
           sarif_file: hadolint.sarif
@@ -67,7 +67,7 @@ jobs:
           # severities") so exit-code ends up gating on every severity
           # (including LOW) instead of just CRITICAL,HIGH,MEDIUM above.
           limit-severities-for-sarif: true
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         if: always() && !github.event.repository.private  # GHAS Code Scanning needs a public repository or GHAS enabled
         with:
           sarif_file: trivy.sarif
@@ -126,7 +126,7 @@ jobs:
             cat zizmor.err || true
           fi
           exit $rc
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         if: always() && !github.event.repository.private  # GHAS Code Scanning needs a public repository or GHAS enabled
         with:
           sarif_file: zizmor.sarif
