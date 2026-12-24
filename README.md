@@ -79,6 +79,8 @@ The `Dockerfile` is a **multi-stage** build:
 | `api-builder` | `python:3.12-alpine` | Installs the Python dependencies with `uv` |
 | `final` | `python:3.12-alpine` | Runtime image with nginx and supervisord |
 
+The final image installs `icu-data-full`, so the server rendered pages write dates in the language of the page; the build fails without it.
+
 The image builds with Node 20 (`NODE_VERSION` in the Dockerfile). The local compose and CI use Node 26, because the client's test suite needs it.
 
 The final image runs eleven programs under supervisord:
