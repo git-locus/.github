@@ -23,19 +23,20 @@
 # so the context is the sync-bundle/ folder and the paths are relative.
 # =============================================================================
 
-ARG PYTHON_VERSION=3.12.2
-ARG NODE_VERSION=20
+# Every stage runs the same Alpine release, so what is compiled in one stage
+# runs in the final one. Node is the version the client's tests run on.
+ARG PYTHON_VERSION=3.12
+ARG NODE_VERSION=26
+ARG ALPINE_VERSION=3.24
+
+# The official Node build: the final stage takes its binary from here.
+FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS node-runtime
 
 # -----------------------------------------------------------------------------
 # Stage 1 – Client: install the npm dependencies
 # -----------------------------------------------------------------------------
-FROM node:${NODE_VERSION}-alpine AS client-deps
-# npm 10.x (bundled with node:20) has a real Arborist bug resolving
-# circular/optional peer dependencies (TypeError: Cannot read properties
-# of null (reading 'edgesOut') in build-ideal-tree.js), reproducible with
-# vitest 5's peer set; npm 11 fixes it and still supports Node 20.
-RUN apk add --no-cache libc6-compat \
-    && npm install -g npm@11
+FROM node-runtime AS client-deps
+RUN apk add --no-cache libc6-compat
 WORKDIR /client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci
@@ -43,7 +44,7 @@ RUN npm ci
 # -----------------------------------------------------------------------------
 # Stage 2 – Client: build Next.js in standalone mode
 # -----------------------------------------------------------------------------
-FROM node:${NODE_VERSION}-alpine AS client-builder
+FROM node-runtime AS client-builder
 WORKDIR /client
 COPY --from=client-deps /client/node_modules ./node_modules
 COPY client/ .
@@ -53,7 +54,7 @@ RUN npm run build
 # -----------------------------------------------------------------------------
 # Stage 3 – API: install the Python dependencies with uv
 # -----------------------------------------------------------------------------
-FROM python:${PYTHON_VERSION}-alpine AS api-builder
+FROM python:${PYTHON_VERSION}-alpine${ALPINE_VERSION} AS api-builder
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
@@ -65,13 +66,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # -----------------------------------------------------------------------------
 # Stage 4 – Final runtime
 # -----------------------------------------------------------------------------
-FROM python:${PYTHON_VERSION}-alpine AS final
+FROM python:${PYTHON_VERSION}-alpine${ALPINE_VERSION} AS final
 
 # --- Base system ---
 RUN apk add --no-cache \
         nginx \
-        nodejs \
-        icu-data-full \
+        libstdc++ \
+        libatomic \
         supervisor \
         curl \
         openssl \
@@ -80,9 +81,10 @@ RUN apk add --no-cache \
     && pip install --no-cache-dir certbot \
     && rm -rf /var/cache/apk/*
 
-# Alpine's Node formats dates and numbers in English only without
-# icu-data-full: the pages the server renders in another language would not
-# match the browser's.
+# A Node without the full ICU data formats dates and numbers in English only:
+# the pages the server renders in another language would not match the
+# browser's.
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 RUN node -e 'process.exit(new Intl.DateTimeFormat("it",{month:"long"}).format(0) === "gennaio" ? 0 : 1)'
 
 # --- Unprivileged users for Next.js, Django, oauth2-proxy, nginx and certbot ---

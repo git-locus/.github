@@ -74,14 +74,12 @@ The `Dockerfile` is a **multi-stage** build:
 
 | Stage | Base | Purpose |
 |---|---|---|
-| `client-deps` | `node:20-alpine` | Installs the npm dependencies with `npm ci`, from the lockfile of the client |
-| `client-builder` | `node:20-alpine` | Builds Next.js in `standalone` mode |
-| `api-builder` | `python:3.12-alpine` | Installs the Python dependencies with `uv` |
-| `final` | `python:3.12-alpine` | Runtime image with nginx and supervisord |
+| `client-deps` | `node:26-alpine3.24` | Installs the npm dependencies with `npm ci`, from the lockfile of the client |
+| `client-builder` | `node:26-alpine3.24` | Builds Next.js in `standalone` mode |
+| `api-builder` | `python:3.12-alpine3.24` | Installs the Python dependencies with `uv` |
+| `final` | `python:3.12-alpine3.24` | Runtime image with nginx and supervisord, plus the Node binary of `node:26-alpine3.24` |
 
-The final image installs `icu-data-full`, so the server rendered pages write dates in the language of the page; the build fails without it.
-
-The image builds with Node 20 (`NODE_VERSION` in the Dockerfile). The local compose and CI use Node 26, because the client's test suite needs it.
+Every stage runs the same Alpine release (`ALPINE_VERSION` in the Dockerfile), and the final one takes Node from the official `node` image (`NODE_VERSION`), so production runs the Node the client's tests run on. The build fails if that Node cannot write dates in the language of the page. The tags follow the latest patch of each version at every build; a new version of Python, Node or Alpine is a change to the Dockerfile.
 
 The final image runs eleven programs under supervisord:
 
@@ -193,7 +191,7 @@ The `api/` and `client/` repositories must be checked out next to this one, beca
 
 The sources of `api/` and `client/` are mounted as volumes, so code changes show up without a rebuild.
 
-The `client` service uses `node:26-alpine`, in line with the Node version used by the client's `test.yml` workflow, and not `node:20-alpine`: on Node 20, `npm run test:ci` fails with `webidl.util.markAsUncloneable is not a function` (an incompatibility between the installed `jsdom@30` and `undici@8` and that Node version).
+The `client` service uses `node:26-alpine`, the Node version of the client's `test.yml` workflow and of the production image.
 
 ### Checking changes locally
 
