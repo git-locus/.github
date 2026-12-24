@@ -71,6 +71,7 @@ FROM python:${PYTHON_VERSION}-alpine AS final
 RUN apk add --no-cache \
         nginx \
         nodejs \
+        icu-data-full \
         supervisor \
         curl \
         openssl \
@@ -78,6 +79,11 @@ RUN apk add --no-cache \
         su-exec \
     && pip install --no-cache-dir certbot \
     && rm -rf /var/cache/apk/*
+
+# Alpine's Node formats dates and numbers in English only without
+# icu-data-full: the pages the server renders in another language would not
+# match the browser's.
+RUN node -e 'process.exit(new Intl.DateTimeFormat("it",{month:"long"}).format(0) === "gennaio" ? 0 : 1)'
 
 # --- Unprivileged users for Next.js, Django, oauth2-proxy, nginx and certbot ---
 # Only supervisord and init-https.sh run as root (to start each program as its
