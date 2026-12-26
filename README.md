@@ -277,7 +277,7 @@ Set a secret with `gh secret set --env production --repo git-locus/.github NAME`
 - `main` has a ruleset: a pull request, the five jobs of the Security workflow passing, no force push, no deletion, **no bypass** (administrators included). Merge commits are the team's style and stay allowed.
 - Third-party actions must be pinned to a full commit SHA (a repository setting), workflows get a read-only token by default, and the deploy takes `source_repo` and `source_sha` of a dispatch only if they have the expected shape.
 - The ZAP scan does not run on pull requests: its fallback mints the App token, which a pull request must never reach.
-- `api` and `client` call this repository with `DEPLOY_PAT`, a personal access token stored in each of them. It should become the GitHub App's short-lived token, like the rest of the chain.
+- `api` and `client` call this repository with a short-lived token of a second GitHub App, installed only on this repository with *Contents* permission. Its client id and key are kept in each of the two repositories, in the `dispatch` environment that only `main` can use.
 
 `APP_ENV_VARS_B64` is not a secret of this repository: it lives in `docker2azure4student` and is used only to initialise `app-env-base` in Key Vault the very first time an environment is deployed (see below).
 
